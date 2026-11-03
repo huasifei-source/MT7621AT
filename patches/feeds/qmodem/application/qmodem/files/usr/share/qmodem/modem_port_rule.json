@@ -142,6 +142,16 @@
                     "1.3",
                     "1.5"
                 ]
+            },
+            "2cb7:0112": {
+                "name": "fg132-rmnet",
+                "mode": "qmi",
+                "option_driver": 1
+            },
+            "2cb7:0118": {
+                "name": "fg132-ecm",
+                "mode": "ecm",
+                "option_driver": 1
             }
         }
     }
