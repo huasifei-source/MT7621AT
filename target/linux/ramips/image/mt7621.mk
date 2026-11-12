@@ -816,6 +816,21 @@ define Device/huasifei_ws1209
 endef
 TARGET_DEVICES += huasifei_ws1209
 
+define Device/huasifei_shf388
+  $(Device/dsa-migration)
+  $(Device/uimage-lzma-loader)
+  IMAGE_SIZE := 32448k
+  DEVICE_VENDOR := Huasifei
+  DEVICE_MODEL := SHF388
+  DEVICE_PACKAGES := kmod-mt7603 kmod-usb3 kmod-sdhci-mt7620 \
+	kmod-usb-net-qmi-wwan kmod-usb-net-cdc-mbim luci-app-qmodem luci-light \
+	kmod-usb-serial-option uqmi kmod-usb-storage kmod-usb-storage-uas ntfs-3g block-mount \
+	kmod-usb-net-cdc-ether kmod-usb-net-rndis kmod-usb-net-cdc-ncm \
+	kmod-fs-vfat kmod-fs-exfat \
+	kmod-nft-offload kmod-nf-flow kmod-nf-conntrack kmod-nft-nat atenl
+endef
+TARGET_DEVICES += huasifei_shf388
+
 define Device/humax_e10
   $(Device/dsa-migration)
   $(Device/uimage-lzma-loader)

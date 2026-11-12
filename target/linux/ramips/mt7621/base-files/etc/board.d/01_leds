@@ -70,6 +70,9 @@ huasifei,ws1209)
 	ucidef_set_led_netdev "wwan0" "wwan0" "green:cellular" "wwan0" "link tx rx"
 	ucidef_set_led_usbport "usb" "USB" "green:usb" "1-2-port1"
 	;;
+huasifei,shf388)
+	ucidef_set_led_netdev "wwan0" "wwan0" "green:4g" "wwan0" "link tx rx"
+	;;
 linksys,e5600)
 	ucidef_set_led_netdev "wan" "wan link" "blue:wan" "wan" "link"
 	;;
