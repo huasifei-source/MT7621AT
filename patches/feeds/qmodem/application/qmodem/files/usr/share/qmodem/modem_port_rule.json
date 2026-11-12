@@ -153,6 +153,11 @@
                 "name": "fg132-ecm",
                 "mode": "ecm",
                 "option_driver": 1
+            },
+            "2c7c:6002": {
+                "name": "eg800ak",
+                "mode": "ecm",
+                "option_driver": 1
             }
         }
     }
