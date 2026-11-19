@@ -152,6 +152,13 @@ detect_mac80211() {
 	# by mac80211.hotplug.
 	mac_addr=`getmac | awk -F: '{gsub(/:/,""); print substr($0, length($0)-5)}'`
 
+	# KUMA CONNECT 5G only: SSID and WiFi password carry the last 4
+	# digits of the MAC (e.g. SSID KUMA-5G-EEFF-2.4GHz / key KUMAEEFF).
+	# All other boards keep the defaults below unchanged.
+	kuma_mac4=""
+	[ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = "kuma,connect-5g" ] && \
+		kuma_mac4=`echo "$mac_addr" | awk '{print toupper(substr($0, length($0)-3))}'`
+
 	for _dev in /sys/class/ieee80211/*; do
 		[ -e "$_dev" ] || continue
 
@@ -169,9 +176,17 @@ detect_mac80211() {
 		get_band_defaults "$dev"
 
 		case "$mode_band" in
-			5g|6g) band_prefix=5G;;
-			*)     band_prefix=2G;;
+			5g|6g) band_prefix=5G; band_ghz=5GHz;;
+			*)     band_prefix=2G; band_ghz=2.4GHz;;
 		esac
+
+		if [ -n "$kuma_mac4" ]; then
+			wifi_ssid="KUMA-5G-${kuma_mac4}-${band_ghz}"
+			wifi_enc=psk2
+		else
+			wifi_ssid="WIFI-${band_prefix}-${mac_addr}"
+			wifi_enc=none
+		fi
 
 		path="$(iwinfo nl80211 path "$dev")"
 		if [ -n "$path" ]; then
@@ -193,10 +208,16 @@ detect_mac80211() {
 			set wireless.default_radio${devidx}.device=radio${devidx}
 			set wireless.default_radio${devidx}.network=lan
 			set wireless.default_radio${devidx}.mode=ap
-			set wireless.default_radio${devidx}.ssid=WIFI-${band_prefix}-${mac_addr}
-			set wireless.default_radio${devidx}.encryption=none
+			set wireless.default_radio${devidx}.ssid=$wifi_ssid
+			set wireless.default_radio${devidx}.encryption=$wifi_enc
 EOF
 		
+		# KUMA only: WPA2-PSK (psk2) + CCMP with the per-device key
+		[ -n "$kuma_mac4" ] && uci -q batch <<-EOF
+			set wireless.default_radio${devidx}.cipher=ccmp
+			set wireless.default_radio${devidx}.key=KUMA${kuma_mac4}
+EOF
+
 		uci -q commit wireless
 
 		devidx=$(($devidx + 1))
