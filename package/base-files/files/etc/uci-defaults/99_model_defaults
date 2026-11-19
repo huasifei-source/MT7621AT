@@ -1,0 +1,31 @@
+#!/bin/sh
+# Per-model first-boot defaults (runs once on first boot, then this
+# file deletes itself). Add a case branch for each model that needs
+# a custom login password / hostname / web interface language.
+
+case "$(cat /tmp/sysinfo/board_name 2>/dev/null)" in
+	kuma,connect-5g)
+
+		echo "KUMA uci default" > /dev/kmsg
+		uci set system.@system[0].hostname='KUMA'
+		uci commit system
+
+		uci set luci.main.lang='en'
+		uci commit luci
+
+		# KUMA CONNECT 5G (UK): login password = KUMA + last 4
+		# digits of the MAC, same formula as the WiFi key set in
+		# package/kernel/mac80211/files/lib/wifi/mac80211.sh
+		mac4=$(getmac | awk -F: '{gsub(/:/,""); print toupper(substr($0, length($0)-3))}')
+		[ -n "$mac4" ] || echo "password mac is null" > /dev/kmsg ||exit 1
+		# root password = same key as WiFi; root is not asked for
+		# the old password, both lines are read from stdin. If this
+		# fails the script is kept and retried on the next boot.
+		printf 'KUMA%s\nKUMA%s\n' "$mac4" "$mac4" | passwd root >/dev/null 2>&1 || {
+			logger -t model-defaults "KUMA: setting root password failed, will retry next boot"
+			exit 1
+		}
+		;;
+esac
+
+exit 0
