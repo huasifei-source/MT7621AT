@@ -816,6 +816,20 @@ define Device/huasifei_ws1209
 endef
 TARGET_DEVICES += huasifei_ws1209
 
+define Device/kuma_connect_5g
+  $(Device/dsa-migration)
+  $(Device/uimage-lzma-loader)
+  IMAGE_SIZE := 16064k
+  DEVICE_VENDOR := KUMA
+  DEVICE_MODEL := CONNECT 5G
+  DEVICE_PACKAGES := kmod-mt7603 kmod-mt76x2 kmod-usb3 kmod-sdhci-mt7620 \
+	kmod-usb-ledtrig-usbport kmod-usb-net-qmi-wwan kmod-usb-net-cdc-mbim luci-app-qmodem luci-light \
+	kmod-usb-net-cdc-ether kmod-usb-net-rndis kmod-usb-net-cdc-ncm kmod-usb-net-cdc-mbim \
+	kmod-usb-serial-option uqmi kmod-usb-storage kmod-usb-storage-uas ntfs-3g block-mount \
+	kmod-nft-offload kmod-nf-flow kmod-nf-conntrack kmod-nft-nat atenl
+endef
+TARGET_DEVICES += kuma_connect_5g
+
 define Device/huasifei_shf388
   $(Device/dsa-migration)
   $(Device/uimage-lzma-loader)
