@@ -58,8 +58,8 @@
 		usb {
 			label = "green:usb";
 			gpios = <&gpio 11 GPIO_ACTIVE_HIGH>;
-			linux,default-trigger = "usbport";
-			trigger-sources = <&xhci_ehci_port1>;
+			/* 不设默认触发：DTS 默认监听的插槽1上焊着4G/5G模组(2-1)，
+			   会让灯常亮。USB 灯只由 01_leds 配的 1-2-port1(外部USB口)驱动 */
 		};
 	};
 };
