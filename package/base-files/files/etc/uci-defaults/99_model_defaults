@@ -17,7 +17,11 @@ case "$(cat /tmp/sysinfo/board_name 2>/dev/null)" in
 		# digits of the MAC, same formula as the WiFi key set in
 		# package/kernel/mac80211/files/lib/wifi/mac80211.sh
 		mac4=$(getmac | awk -F: '{gsub(/:/,""); print toupper(substr($0, length($0)-3))}')
-		[ -n "$mac4" ] || echo "password mac is null" > /dev/kmsg ||exit 1
+		# MAC 取不到必须退出重试：否则会把密码设成光杆 KUMA 四个字符
+		[ -n "$mac4" ] || {
+			echo "password mac is null" > /dev/kmsg
+			exit 1
+		}
 		# root password = same key as WiFi; root is not asked for
 		# the old password, both lines are read from stdin. If this
 		# fails the script is kept and retried on the next boot.
