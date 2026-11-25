@@ -1242,8 +1242,14 @@ at_dial()
                     ;;
 
                 "unisoc")
-                    at_command="AT+QNETDEVCTL=1,$pdp_index,1" # +QNETDEVCTL: <cid>,<op>,<state> 
-                    cgdcont_command="AT+CGDCONT=$pdp_index,\"$pdp_type\""$apn_append
+                    if [ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = "kuma,connect-5g" ]; then
+						[ -n "$apn" ] || apn="auto"
+						at_command="AT+QNETDEVCTL=$pdp_index,3,1"
+						cgdcont_command="AT+CGDCONT=$pdp_index,\"$pdp_type\",\"$apn\""
+					else
+						at_command="AT+QNETDEVCTL=1,$pdp_index,1" # +QNETDEVCTL: <cid>,<op>,<state>
+						cgdcont_command="AT+CGDCONT=$pdp_index,\"$pdp_type\""$apn_append
+					fi
                     ;;
                 *)
                     at_command="AT+QNETDEVCTL=3,$pdp_index,1" #LTE Standard AT+QNETDEVCTL=<connect_type>[,<CID>[,<URC_switch>]] 
