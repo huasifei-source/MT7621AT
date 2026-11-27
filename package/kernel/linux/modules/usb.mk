@@ -498,7 +498,7 @@ define KernelPackage/usb-acm
   TITLE:=Support for modems/isdn controllers
   KCONFIG:=CONFIG_USB_ACM
   FILES:=$(LINUX_DIR)/drivers/usb/class/cdc-acm.ko
-  AUTOLOAD:=$(call AutoProbe,cdc-acm)
+  AUTOLOAD:=$(call AutoProbe,cdc-acm,1)
 $(call AddDepends/usb)
 endef
 
@@ -931,7 +931,7 @@ define KernelPackage/usb-serial-option
   TITLE:=Support for Option HSDPA modems
   KCONFIG:=CONFIG_USB_SERIAL_OPTION
   FILES:=$(LINUX_DIR)/drivers/usb/serial/option.ko
-  AUTOLOAD:=$(call AutoProbe,option)
+  AUTOLOAD:=$(call AutoProbe,option,1)
   $(call AddDepends/usb-serial,+kmod-usb-serial-wwan)
 endef
 
@@ -1298,7 +1298,7 @@ define KernelPackage/usb-net-cdc-ether
   TITLE:=Support for cdc ethernet connections
   KCONFIG:=CONFIG_USB_NET_CDCETHER
   FILES:=$(LINUX_DIR)/drivers/$(USBNET_DIR)/cdc_ether.ko
-  AUTOLOAD:=$(call AutoProbe,cdc_ether)
+  AUTOLOAD:=$(call AutoProbe,cdc_ether,1)
   $(call AddDepends/usb-net)
 endef
 
@@ -1345,7 +1345,7 @@ define KernelPackage/usb-net-qmi-wwan
   TITLE:=QMI WWAN driver
   KCONFIG:=CONFIG_USB_NET_QMI_WWAN
   FILES:= $(LINUX_DIR)/drivers/$(USBNET_DIR)/qmi_wwan.ko
-  AUTOLOAD:=$(call AutoProbe,qmi_wwan)
+  AUTOLOAD:=$(call AutoProbe,qmi_wwan,1)
   $(call AddDepends/usb-net,+kmod-usb-wdm)
 endef
 
@@ -1406,7 +1406,7 @@ define KernelPackage/usb-net-rndis
   TITLE:=Support for RNDIS connections
   KCONFIG:=CONFIG_USB_NET_RNDIS_HOST
   FILES:= $(LINUX_DIR)/drivers/$(USBNET_DIR)/rndis_host.ko
-  AUTOLOAD:=$(call AutoProbe,rndis_host)
+  AUTOLOAD:=$(call AutoProbe,rndis_host,1)
   $(call AddDepends/usb-net,+kmod-usb-net-cdc-ether)
 endef
 
@@ -1423,7 +1423,7 @@ define KernelPackage/usb-net-cdc-mbim
   KCONFIG:=CONFIG_USB_NET_CDC_MBIM
   FILES:= \
    $(LINUX_DIR)/drivers/$(USBNET_DIR)/cdc_mbim.ko
-  AUTOLOAD:=$(call AutoProbe,cdc_mbim)
+  AUTOLOAD:=$(call AutoProbe,cdc_mbim,1)
   $(call AddDepends/usb-net,+kmod-usb-wdm +kmod-usb-net-cdc-ncm)
 endef
 
@@ -1438,7 +1438,7 @@ define KernelPackage/usb-net-cdc-ncm
   TITLE:=Support for CDC NCM connections
   KCONFIG:=CONFIG_USB_NET_CDC_NCM
   FILES:= $(LINUX_DIR)/drivers/$(USBNET_DIR)/cdc_ncm.ko
-  AUTOLOAD:=$(call AutoProbe,cdc_ncm)
+  AUTOLOAD:=$(call AutoProbe,cdc_ncm,1)
   $(call AddDepends/usb-net,+!LINUX_5_4:kmod-usb-net-cdc-ether)
 endef
 
