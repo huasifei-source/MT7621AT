@@ -10,21 +10,36 @@
 . /lib/functions/leds.sh
 
 # 取 qmodem 的模组配置段名（动态取，不写死，如 2_1）
+# 多段并存时：跳过 disabled 和 path 已不存在的旧段，优先选网络接口已创建的段
 find_section() {
-	uci show qmodem 2>/dev/null | grep "=modem-device" | head -1 | cut -d"=" -f1 | cut -d"." -f2
+	local s path nsect dev fallback live
+	for s in $(uci show qmodem 2>/dev/null | sed -n 's/^qmodem\.\([A-Za-z0-9_]*\)=modem-device$/\1/p'); do
+		[ "$(uci -q get qmodem.$s.state)" = "disabled" ] && continue
+		[ -n "$fallback" ] || fallback=$s
+		path=$(uci -q get qmodem.$s.path)
+		[ -n "$path" ] && [ ! -e "$path" ] && continue
+		[ -n "$live" ] || live=$s
+		nsect=$(uci -q get qmodem.$s.alias)
+		{ [ -z "$nsect" ] || [ "$nsect" = "-" ]; } && nsect=$s
+		dev=$(uci -q get network.$nsect.device)
+		[ -z "$dev" ] && dev=$(uci -q get network.$nsect.ifname)
+		[ -n "$dev" ] && [ -e "/sys/class/net/$dev" ] && { echo "$s"; return 0; }
+	done
+	[ -n "$live" ] && { echo "$live"; return 0; }
+	[ -n "$fallback" ] && { echo "$fallback"; return 0; }
+	return 1
 }
 
 # 取拨号用的网络接口（netdev 名，如 wwan0_1）。
 # 拨号接口段名 = qmodem 段名（modem_dial.sh:559，配了 alias 用 alias），
 # 接口设备名优先读 device（22.03 正式字段），空了读 ifname（兼容写法）。
 find_ping_iface() {
-	local section iface
-	section=$(find_section)
+	local section="$1" nsect iface
 	[ -n "$section" ] || return 1
-	iface=$(uci -q get qmodem.$section.alias)
-	[ -z "$iface" ] || [ "$iface" = "-" ] && iface=$section
-	iface=$(uci -q get network.$iface.device)
-	[ -z "$iface" ] && iface=$(uci -q get network.$section.ifname)
+	nsect=$(uci -q get qmodem.$section.alias)
+	{ [ -z "$nsect" ] || [ "$nsect" = "-" ]; } && nsect=$section
+	iface=$(uci -q get network.$nsect.device)
+	[ -z "$iface" ] && iface=$(uci -q get network.$nsect.ifname)
 	[ -n "$iface" ] && echo "$iface"
 }
 
@@ -33,8 +48,7 @@ find_ping_iface() {
 # 回文形如 +QNWINFO: "TDD NR5G","460-00","NR5G SA",627264 → 取第一对引号里的值。
 # 注意：本函数的 echo 就是要被捕获的返回值，别往 stdout 加调试打印。
 get_net_type() {
-	local section at_port override
-	section=$(find_section)
+	local section="$1" at_port override
 	[ -n "$section" ] || return 1
 	at_port=$(uci -q get qmodem.$section.at_port)
 	override=$(uci -q get qmodem.$section.override_at_port)
@@ -46,8 +60,9 @@ get_net_type() {
 # 读网页缓存里的 Network Type。文件超过 60 秒没刷新（网页已关）就当没有。
 # 返回空 = 缓存不可用（文件不存在/过期/里面没这字段）。
 read_cache_type() {
-	local cache_file age value
-	cache_file="/tmp/cache_info_$(find_section)"
+	local section="$1" cache_file age value
+	[ -n "$section" ] || return 1
+	cache_file="/tmp/cache_info_$section"
 	[ -f "$cache_file" ] || return 1
 	age=$(( $(date +%s) - $(stat -c %Y "$cache_file" 2>/dev/null || echo 0) ))
 	[ "$age" -le 60 ] || return 1
@@ -72,11 +87,12 @@ NET_ATTEMPT=0
 
 while true; do
 	STATE="off"
-	PING_IFACE=$(find_ping_iface)
+	SECTION=$(find_section)
+	PING_IFACE=$(find_ping_iface "$SECTION")
 	if [ -n "$PING_IFACE" ] && net_ok "$PING_IFACE"; then
 		# 1) 先读网页缓存（零 AT 开销）；缓存一可用就清 AT 计数，
 		#    这样缓存一失效下一轮立刻问一次模组
-		CACHE_TYPE=$(read_cache_type)
+		CACHE_TYPE=$(read_cache_type "$SECTION")
 		if [ -n "$CACHE_TYPE" ]; then
 			NET_TYPE="$CACHE_TYPE"
 			SRC="cache"
@@ -85,7 +101,7 @@ while true; do
 			# 2) 缓存拿不到：每 3 轮（约 30 秒）发一条 AT；问不到保持上次值
 			NET_ATTEMPT=$((NET_ATTEMPT + 1))
 			if [ $((NET_ATTEMPT % 3)) -eq 1 ]; then
-				NEW_TYPE=$(get_net_type)
+				NEW_TYPE=$(get_net_type "$SECTION")
 				if [ -n "$NEW_TYPE" ]; then
 					NET_TYPE="$NEW_TYPE"
 					SRC="at"
@@ -114,7 +130,7 @@ while true; do
 				echo none   > /sys/class/leds/$CELL_LED/trigger
 				echo 0      > /sys/class/leds/$CELL_LED/brightness ;;
 		esac
-		echo "netled: $LAST -> $STATE (iface=${PING_IFACE:-none} NET_TYPE=${NET_TYPE:-none} src=$SRC)"
+		echo "netled: $LAST -> $STATE (section=${SECTION:-none} iface=${PING_IFACE:-none} NET_TYPE=${NET_TYPE:-none} src=$SRC)"
 		LAST="$STATE"
 	fi
 
