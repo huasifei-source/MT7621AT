@@ -23,6 +23,7 @@ recovery_log() {
 }
 
 qmodem_recovery_worker() {
+	recovery_log "worker started; waiting 20s before checking cdc_ncm state on board $(cat /tmp/sysinfo/board_name 2>/dev/null)"
 	# Wait for boot, qmodem scan and the first dial attempt.
 	sleep 20
 
@@ -31,10 +32,14 @@ qmodem_recovery_worker() {
 		return 0
 	fi
 
+	recovery_log "cdc_ncm bind() failure detected in dmesg"
+
 	if ip -4 addr show dev usb0 2>/dev/null | grep -q 'inet '; then
 		recovery_log "cdc_ncm bind() failure seen, but usb0 already has IPv4, skip modem reset"
 		return 0
 	fi
+
+	recovery_log "usb0 currently has no IPv4 address"
 
 	local at_port
 	at_port=$(uci -q get qmodem.${MODEM_SECTION}.at_port)
@@ -46,11 +51,13 @@ qmodem_recovery_worker() {
 	recovery_log "RESET MODEM: AT+CFUN=1,1 sent on $at_port, result: $res; waiting for USB re-enumeration"
 
 	# Wait for usb0 to disappear and come back (max 60s).
+	recovery_log "waiting for usb0 to disappear (max 20s)"
 	local i=0
 	while [ -e /sys/class/net/usb0 ] && [ $i -lt 20 ]; do
 		sleep 1
 		i=$((i + 1))
 	done
+	recovery_log "waiting for usb0 to reappear (max 60s)"
 	i=0
 	while [ ! -e /sys/class/net/usb0 ] && [ $i -lt 60 ]; do
 		sleep 1
