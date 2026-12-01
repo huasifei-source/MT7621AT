@@ -827,6 +827,9 @@ define Device/kuma_connect_5g
 	kmod-usb-ledtrig-usbport kmod-usb-net-qmi-wwan kmod-usb-net-cdc-mbim luci-app-qmodem luci-light \
 	kmod-usb-net-cdc-ether kmod-usb-net-rndis kmod-usb-net-cdc-ncm kmod-usb-net-cdc-mbim \
 	kmod-usb-serial-option uqmi kmod-usb-storage kmod-usb-storage-uas ntfs-3g block-mount \
+	luci-app-openvpn-server luci-app-ipsec-vpnd luci-app-pptp-server luci-app-zerotier \
+	openvpn-openssl openvpn-easy-rsa strongswan strongswan-minimal \
+	strongswan-mod-xauth-generic strongswan-mod-kernel-libipsec pptpd zerotier \
 	kmod-nft-offload kmod-nf-flow kmod-nf-conntrack kmod-nft-nat atenl
 endef
 TARGET_DEVICES += kuma_connect_5g
