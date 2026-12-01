@@ -43,6 +43,16 @@ find_ping_iface() {
 	[ -n "$iface" ] && echo "$iface"
 }
 
+# 只有接口已经有 IPv4/IPv6 地址时才 ping；没拨号/没 DHCP 时 usb0 没有
+# 地址，继续 ping 会把 cdc_ncm 的发送队列卡住，触发 NETDEV WATCHDOG。
+iface_has_ip() {
+	local iface="$1"
+	[ -n "$iface" ] || return 1
+	ip -4 addr show dev "$iface" 2>/dev/null | grep -q 'inet ' && return 0
+	ip -6 addr show dev "$iface" 2>/dev/null | grep -q 'inet6 .*scope global' && return 0
+	return 1
+}
+
 # 直接问模组当前驻网类型。AT 口取自 qmodem 配置（at_port，
 # 手工指定的 override_at_port 优先）——跟网页发 AT 用的是同一个口。
 # 回文形如 +QNWINFO: "TDD NR5G","460-00","NR5G SA",627264 → 取第一对引号里的值。
@@ -89,7 +99,7 @@ while true; do
 	STATE="off"
 	SECTION=$(find_section)
 	PING_IFACE=$(find_ping_iface "$SECTION")
-	if [ -n "$PING_IFACE" ] && net_ok "$PING_IFACE"; then
+	if [ -n "$PING_IFACE" ] && iface_has_ip "$PING_IFACE" && net_ok "$PING_IFACE"; then
 		# 1) 先读网页缓存（零 AT 开销）；缓存一可用就清 AT 计数，
 		#    这样缓存一失效下一轮立刻问一次模组
 		CACHE_TYPE=$(read_cache_type "$SECTION")
