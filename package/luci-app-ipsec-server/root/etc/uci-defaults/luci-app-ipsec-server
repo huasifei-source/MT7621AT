@@ -1,0 +1,82 @@
+#!/bin/sh
+
+uci -q batch <<-EOF >/dev/null
+	delete firewall.luci_app_ipsec_server
+	set firewall.luci_app_ipsec_server=include
+	set firewall.luci_app_ipsec_server.type=script
+	set firewall.luci_app_ipsec_server.path=/var/etc/ipsecvpn.include
+	set firewall.luci_app_ipsec_server.reload=1
+	commit firewall
+EOF
+
+# Remove leftovers from the old luci-app-ipsec-vpnd (Lean) app.
+# Do not touch firewall.vpn: that section name belongs to the OpenVPN zone.
+uci -q batch <<-EOF >/dev/null
+	delete network.VPN
+	delete firewall.VPN
+	delete firewall.ike
+	delete firewall.ipsec
+	delete firewall.ah
+	delete firewall.esp
+	commit network
+	commit firewall
+EOF
+
+# firewall4 rules for IPsec/L2TP input and forwarding.
+uci -q batch <<-EOF >/dev/null
+	delete firewall.allow_ipsec_ike
+	set firewall.allow_ipsec_ike=rule
+	set firewall.allow_ipsec_ike.name='Allow-IPSec-IKE'
+	set firewall.allow_ipsec_ike.src='wan'
+	set firewall.allow_ipsec_ike.proto='udp'
+	set firewall.allow_ipsec_ike.dest_port='500 4500'
+	set firewall.allow_ipsec_ike.target='ACCEPT'
+
+	delete firewall.allow_ipsec_esp
+	set firewall.allow_ipsec_esp=rule
+	set firewall.allow_ipsec_esp.name='Allow-IPSec-ESP'
+	set firewall.allow_ipsec_esp.src='wan'
+	set firewall.allow_ipsec_esp.proto='esp'
+	set firewall.allow_ipsec_esp.target='ACCEPT'
+
+	delete firewall.allow_ipsec_ah
+	set firewall.allow_ipsec_ah=rule
+	set firewall.allow_ipsec_ah.name='Allow-IPSec-AH'
+	set firewall.allow_ipsec_ah.src='wan'
+	set firewall.allow_ipsec_ah.proto='ah'
+	set firewall.allow_ipsec_ah.target='ACCEPT'
+
+	delete firewall.allow_l2tp
+	set firewall.allow_l2tp=rule
+	set firewall.allow_l2tp.name='Allow-L2TP'
+	set firewall.allow_l2tp.src='wan'
+	set firewall.allow_l2tp.proto='udp'
+	set firewall.allow_l2tp.dest_port='1701'
+	set firewall.allow_l2tp.target='ACCEPT'
+
+	delete firewall.ipsecserver_wan
+	set firewall.ipsecserver_wan=forwarding
+	set firewall.ipsecserver_wan.src='ipsecserver'
+	set firewall.ipsecserver_wan.dest='wan'
+
+	delete firewall.ipsecserver_lan
+	set firewall.ipsecserver_lan=forwarding
+	set firewall.ipsecserver_lan.src='ipsecserver'
+	set firewall.ipsecserver_lan.dest='lan'
+
+	commit firewall
+EOF
+
+uci -q batch <<-EOF >/dev/null
+	delete ucitrack.@luci-app-ipsec-server[-1]
+	add ucitrack luci-app-ipsec-server
+	set ucitrack.@luci-app-ipsec-server[-1].init=luci-app-ipsec-server
+	commit ucitrack
+EOF
+
+/etc/init.d/ipsec disable 2>/dev/null
+/etc/init.d/ipsec stop 2>/dev/null
+/etc/init.d/xl2tpd disable 2>/dev/null
+/etc/init.d/xl2tpd stop 2>/dev/null
+rm -rf /tmp/luci-*cache
+exit 0
