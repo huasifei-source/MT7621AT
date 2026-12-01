@@ -1229,11 +1229,28 @@ static void remove_modem(const char *section)
 	log_msg(LOG_L_INFO, "removed modem section=%s", section);
 }
 
+static int slot_present(const char *slot)
+{
+	char path[256];
+
+	snprintf(path, sizeof(path), "/sys/bus/usb/devices/%s", slot);
+	if (access(path, F_OK) == 0)
+		return 1;
+	snprintf(path, sizeof(path), "/sys/bus/pci/devices/%s", slot);
+	if (access(path, F_OK) == 0)
+		return 1;
+	return 0;
+}
+
 static void disable_slot(const char *slot)
 {
 	char section[128], key[256];
 	char *argv_reorder[] = { "uci", "-q", "reorder", key, NULL };
 	section_from_slot(slot, section, sizeof(section));
+	if (slot_present(slot)) {
+		log_msg(LOG_L_INFO, "skip disable: slot=%s still present (section=%s)", slot, section);
+		return;
+	}
 	pthread_mutex_lock(&uci_lock);
 	snprintf(key, sizeof(key), "qmodem.%s=1", section);
 	run_exec(argv_reorder, 3);
@@ -1382,6 +1399,14 @@ static int enqueue_event_ex(enum event_type type, const char *arg, const char *s
 	e->not_before = time(NULL) + delay_sec;
 	e->attempts = attempts;
 	event_key(type, arg, slot_type, e->key, sizeof(e->key));
+
+	/* A USB remove event can race with a re-enumeration: if the slot is
+	 * already back, do not disable it and do not cancel its pending add. */
+	if (type == EV_DISABLE && slot_present(arg)) {
+		log_msg(LOG_L_INFO, "skip disable: slot=%s still present", arg);
+		free(e);
+		return 1;
+	}
 
 	pthread_mutex_lock(&g.queue_lock);
 	if (type == EV_DISABLE)
