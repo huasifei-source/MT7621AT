@@ -1,0 +1,81 @@
+#!/bin/sh /etc/rc.common
+# KUMA RM500U-EA NCM recovery
+# If the first boot after a warm reboot leaves cdc_ncm in a bad state,
+# usb0 has no IPv4 address. Reset the modem with AT+CFUN=1,1 once,
+# wait for USB re-enumeration and redial qmodem.
+# Every action is logged to syslog, /dev/kmsg and the qmodem dial log.
+
+START=99
+STOP=10
+USE_PROCD=0
+
+LOG_TAG="qmodem-recovery"
+MODEM_SECTION="2_1"
+DIAL_LOG="/var/run/qmodem/${MODEM_SECTION}_dir/dial_log"
+DEFAULT_AT_PORT="/dev/ttyUSB3"
+
+recovery_log() {
+	local msg="$*"
+	logger -t "$LOG_TAG" "$msg"
+	echo "<6>$LOG_TAG: $msg" > /dev/kmsg 2>/dev/null
+	[ -d "$(dirname "$DIAL_LOG")" ] && \
+		echo "[$(date '+%Y-%m-%d %H:%M:%S')] qmodem_recovery:$msg" >> "$DIAL_LOG"
+}
+
+qmodem_recovery_worker() {
+	# Wait for boot, qmodem scan and the first dial attempt.
+	sleep 20
+
+	if ! dmesg 2>/dev/null | grep -q 'cdc_ncm 2-1:1.0: bind() failure'; then
+		recovery_log "no cdc_ncm bind() failure in this boot, skip modem reset"
+		return 0
+	fi
+
+	if ip -4 addr show dev usb0 2>/dev/null | grep -q 'inet '; then
+		recovery_log "cdc_ncm bind() failure seen, but usb0 already has IPv4, skip modem reset"
+		return 0
+	fi
+
+	local at_port
+	at_port=$(uci -q get qmodem.${MODEM_SECTION}.at_port)
+	[ -n "$at_port" ] || at_port="$DEFAULT_AT_PORT"
+
+	recovery_log "RESET MODEM: detected cdc_ncm bind() failure and no IPv4 on usb0; sending AT+CFUN=1,1 via $at_port"
+	local res
+	res=$(tom_modem -d "$at_port" -o a -c 'AT+CFUN=1,1' 2>&1)
+	recovery_log "RESET MODEM: AT+CFUN=1,1 sent on $at_port, result: $res; waiting for USB re-enumeration"
+
+	# Wait for usb0 to disappear and come back (max 60s).
+	local i=0
+	while [ -e /sys/class/net/usb0 ] && [ $i -lt 20 ]; do
+		sleep 1
+		i=$((i + 1))
+	done
+	i=0
+	while [ ! -e /sys/class/net/usb0 ] && [ $i -lt 60 ]; do
+		sleep 1
+		i=$((i + 1))
+	done
+
+	# qmodem_scand may have disabled the section during the USB loop.
+	uci set qmodem.${MODEM_SECTION}.state='enabled'
+	uci commit qmodem
+
+	if [ ! -e /sys/class/net/usb0 ]; then
+		recovery_log "usb0 did not come back after AT+CFUN=1,1 (timeout), skip redial"
+		return 1
+	fi
+
+	recovery_log "usb0 re-enumerated; re-enable ${MODEM_SECTION} and redial"
+	/etc/init.d/qmodem_network redial ${MODEM_SECTION} >/dev/null 2>&1
+	recovery_log "redial ${MODEM_SECTION} requested"
+}
+
+start() {
+	[ "$(cat /tmp/sysinfo/board_name 2>/dev/null)" = "kuma,connect-5g" ] || return 0
+	( qmodem_recovery_worker ) &
+}
+
+stop() {
+	return 0
+}
