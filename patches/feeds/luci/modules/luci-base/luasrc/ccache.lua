@@ -42,7 +42,12 @@ function cache_enable(cachepath, mode)
 
 	local function _load_sane(file)
 		local stat = fs.stat(file)
-		if stat and stat.uid == uid and stat.modestr == mode then
+		-- A zero-sized file is loaded by Lua 5.1 as an empty chunk and
+		-- require() then returns true instead of the module table.  This
+		-- makes luci.cbi's datatypes upvalue a boolean and crashes CBI
+		-- validation after a partially written module cache file.
+		if stat and stat.uid == uid and stat.modestr == mode
+		   and (stat.size or 0) > 0 then
 			return loadfile(file)
 		end
 	end
