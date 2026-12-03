@@ -1,0 +1,90 @@
+#!/bin/sh /etc/rc.common
+# Manage PPTP firewall rules according to the pptpd enabled flag.
+# The legacy app left firewall.pptp/gre and the pppserver zone in UCI
+# after the service was disabled.  Keep them only while PPTP is on.
+
+START=99
+STOP=10
+
+CONFIG=pptpd
+
+gen_ppp_firewall() {
+	uci -q batch <<-EOF >/dev/null
+		delete firewall.pppserver
+		set firewall.pppserver=zone
+		set firewall.pppserver.name='pppserver'
+		set firewall.pppserver.input='ACCEPT'
+		set firewall.pppserver.forward='ACCEPT'
+		set firewall.pppserver.output='ACCEPT'
+		set firewall.pppserver.device='ppp+'
+
+		delete firewall.pppserver_wan
+		set firewall.pppserver_wan=forwarding
+		set firewall.pppserver_wan.src='pppserver'
+		set firewall.pppserver_wan.dest='wan'
+
+		delete firewall.pppserver_lan
+		set firewall.pppserver_lan=forwarding
+		set firewall.pppserver_lan.src='pppserver'
+		set firewall.pppserver_lan.dest='lan'
+	EOF
+}
+
+del_ppp_firewall_if_unused() {
+	local ipsec_enabled=$(uci -q get luci-app-ipsec-server.@service[0].enabled)
+	local l2tp_enabled=$(uci -q get luci-app-ipsec-server.@service[0].l2tp_enable)
+	[ "$ipsec_enabled" = 1 ] && [ "$l2tp_enabled" = 1 ] && return 0
+
+	uci -q batch <<-EOF >/dev/null
+		delete firewall.pppserver
+		delete firewall.pppserver_wan
+		delete firewall.pppserver_lan
+	EOF
+}
+
+firewall_start() {
+	uci -q batch <<-EOF >/dev/null
+		delete firewall.pptp
+		set firewall.pptp=rule
+		set firewall.pptp.name='pptp'
+		set firewall.pptp.target='ACCEPT'
+		set firewall.pptp.src='wan'
+		set firewall.pptp.proto='tcp'
+		set firewall.pptp.dest_port='1723'
+
+		delete firewall.gre
+		set firewall.gre=rule
+		set firewall.gre.name='gre'
+		set firewall.gre.target='ACCEPT'
+		set firewall.gre.src='wan'
+		set firewall.gre.proto='47'
+	EOF
+
+	gen_ppp_firewall
+	uci -q commit firewall
+	/etc/init.d/firewall reload >/dev/null 2>&1
+}
+
+firewall_stop() {
+	uci -q batch <<-EOF >/dev/null
+		delete firewall.pptp
+		delete firewall.gre
+	EOF
+
+	del_ppp_firewall_if_unused
+	uci -q commit firewall
+	/etc/init.d/firewall reload >/dev/null 2>&1
+}
+
+start() {
+	local enabled=$(uci -q get ${CONFIG}.@service[0].enabled)
+	if [ "$enabled" = 1 ]; then
+		firewall_start
+	else
+		firewall_stop
+	fi
+}
+
+stop() {
+	firewall_stop
+}

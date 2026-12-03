@@ -1,0 +1,103 @@
+#!/bin/sh /etc/rc.common
+# Manage a firewall4 zone for ZeroTier interfaces according to the
+# LuCI fw_* options / QWRT-style nat option.  QWRT uses an iptables
+# include (/etc/zerotier.start); KUMA is firewall4, so translate the
+# same intent into a zt+ zone and forwardings.
+
+START=99
+STOP=10
+EXTRA_COMMANDS="sync"
+EXTRA_HELP="	sync	Sync ZeroTier firewall state"
+
+CONFIG=zerotier
+
+zt_enabled() {
+	uci -q show "$CONFIG" 2>/dev/null | grep -q "\.enabled='1'"
+}
+
+zt_flag() {
+	uci -q show "$CONFIG" 2>/dev/null | grep -q "\.$1='1'"
+}
+
+zt_nat() {
+	zt_flag nat
+}
+
+firewall_start() {
+	local input=REJECT forward=REJECT masq=0
+
+	zt_flag fw_allow_input && input=ACCEPT
+	if zt_flag fw_allow_forward || zt_flag fw_allow_masq || zt_nat; then
+		forward=ACCEPT
+	fi
+	if zt_flag fw_allow_masq || zt_nat; then
+		masq=1
+	fi
+
+	# Enabled but no input/forward/masq option: QWRT also leaves no
+	# firewall rules in this case.
+	if [ "$input" = REJECT ] && [ "$forward" = REJECT ]; then
+		firewall_stop
+		return
+	fi
+
+	uci -q batch <<-EOF >/dev/null
+		delete firewall.zerotier
+		set firewall.zerotier=zone
+		set firewall.zerotier.name='zerotier'
+		set firewall.zerotier.device='zt+'
+		set firewall.zerotier.input='$input'
+		set firewall.zerotier.forward='$forward'
+		set firewall.zerotier.output='ACCEPT'
+		set firewall.zerotier.masq='$masq'
+	EOF
+
+	if [ "$forward" = ACCEPT ]; then
+		uci -q batch <<-EOF >/dev/null
+			delete firewall.zerotier_wan
+			set firewall.zerotier_wan=forwarding
+			set firewall.zerotier_wan.src='zerotier'
+			set firewall.zerotier_wan.dest='wan'
+
+			delete firewall.zerotier_lan
+			set firewall.zerotier_lan=forwarding
+			set firewall.zerotier_lan.src='zerotier'
+			set firewall.zerotier_lan.dest='lan'
+		EOF
+	else
+		uci -q batch <<-EOF >/dev/null
+			delete firewall.zerotier_wan
+			delete firewall.zerotier_lan
+		EOF
+	fi
+
+	uci -q commit firewall
+	/etc/init.d/firewall reload >/dev/null 2>&1
+}
+
+firewall_stop() {
+	uci -q batch <<-EOF >/dev/null
+		delete firewall.zerotier
+		delete firewall.zerotier_wan
+		delete firewall.zerotier_lan
+	EOF
+
+	uci -q commit firewall
+	/etc/init.d/firewall reload >/dev/null 2>&1
+}
+
+sync() {
+	if zt_enabled; then
+		firewall_start
+	else
+		firewall_stop
+	fi
+}
+
+start() {
+	sync
+}
+
+stop() {
+	firewall_stop
+}

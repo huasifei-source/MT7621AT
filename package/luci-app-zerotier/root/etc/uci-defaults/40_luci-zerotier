@@ -1,12 +1,19 @@
 #!/bin/sh
 
-uci -q batch <<-EOF >/dev/null
-	delete ucitrack.@zerotier[-1]
-	commit ucitrack
+# QWRT used a firewall3 include for ZeroTier NAT.  On KUMA's
+# firewall4 image the zone is managed by /etc/init.d/luci-app-zerotier.
+uci -q delete firewall.zerotier
+uci -q commit firewall
 
-	delete firewall.zerotier
-	commit firewall
-EOF
+if ! uci -q show ucitrack | grep -q "init='luci-app-zerotier'"; then
+	uci -q batch <<-EOF >/dev/null
+		add ucitrack zerotier
+		set ucitrack.@zerotier[-1].init=luci-app-zerotier
+		commit ucitrack
+	EOF
+fi
+
+/etc/init.d/luci-app-zerotier enable
 
 rm -f /tmp/luci-indexcache
 exit 0

@@ -22,38 +22,9 @@ uci -q batch <<-EOF >/dev/null
 	commit firewall
 EOF
 
-# firewall4 rules for IPsec/L2TP input and forwarding.
+# Forwardings for the Xauth ipsec0 interface.  WAN allow rules are
+# added/removed by /etc/init.d/luci-app-ipsec-server on start/stop.
 uci -q batch <<-EOF >/dev/null
-	delete firewall.allow_ipsec_ike
-	set firewall.allow_ipsec_ike=rule
-	set firewall.allow_ipsec_ike.name='Allow-IPSec-IKE'
-	set firewall.allow_ipsec_ike.src='wan'
-	set firewall.allow_ipsec_ike.proto='udp'
-	set firewall.allow_ipsec_ike.dest_port='500 4500'
-	set firewall.allow_ipsec_ike.target='ACCEPT'
-
-	delete firewall.allow_ipsec_esp
-	set firewall.allow_ipsec_esp=rule
-	set firewall.allow_ipsec_esp.name='Allow-IPSec-ESP'
-	set firewall.allow_ipsec_esp.src='wan'
-	set firewall.allow_ipsec_esp.proto='esp'
-	set firewall.allow_ipsec_esp.target='ACCEPT'
-
-	delete firewall.allow_ipsec_ah
-	set firewall.allow_ipsec_ah=rule
-	set firewall.allow_ipsec_ah.name='Allow-IPSec-AH'
-	set firewall.allow_ipsec_ah.src='wan'
-	set firewall.allow_ipsec_ah.proto='ah'
-	set firewall.allow_ipsec_ah.target='ACCEPT'
-
-	delete firewall.allow_l2tp
-	set firewall.allow_l2tp=rule
-	set firewall.allow_l2tp.name='Allow-L2TP'
-	set firewall.allow_l2tp.src='wan'
-	set firewall.allow_l2tp.proto='udp'
-	set firewall.allow_l2tp.dest_port='1701'
-	set firewall.allow_l2tp.target='ACCEPT'
-
 	delete firewall.ipsecserver_wan
 	set firewall.ipsecserver_wan=forwarding
 	set firewall.ipsecserver_wan.src='ipsecserver'

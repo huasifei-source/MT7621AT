@@ -70,8 +70,13 @@ gen_include() {
 
 start() {
 	local vt_enabled=$(uci -q get ${CONFIG}.@service[0].enabled)
-	[ "$vt_enabled" = 0 ] && return 1
-	
+	if [ "$vt_enabled" != 1 ]; then
+		firewall_stop
+		return 1
+	fi
+
+	firewall_start
+
 	local vt_gateway="${vt_clientip%.*}.1"
 	local vt_secret=$(uci -q get ${CONFIG}.@service[0].secret)
 	
@@ -245,6 +250,7 @@ stop() {
 	ipt_rule del
 	rm -rf /var/etc/ipsecvpn.include
 	ln -s "libipsec.so.0.0.0" "/usr/lib/ipsec/libipsec.so.0" >/dev/null 2>&1
+	firewall_stop
 }
 
 gen_iface_and_firewall() {
@@ -267,6 +273,101 @@ gen_iface_and_firewall() {
 		set firewall.ipsecserver.network="ipsec_server"
 		commit firewall
 	EOF
+}
+
+gen_ppp_firewall() {
+	# fw4 zone for the dynamic ppp interfaces used by L2TP/PPTP.
+	# The old app relied on firewall3's forwarding_rule chain, which
+	# firewall4 does not have, so ppp0/ppp1 would otherwise be unzoned.
+	uci -q batch <<-EOF >/dev/null
+		delete firewall.pppserver
+		set firewall.pppserver=zone
+		set firewall.pppserver.name='pppserver'
+		set firewall.pppserver.input='ACCEPT'
+		set firewall.pppserver.forward='ACCEPT'
+		set firewall.pppserver.output='ACCEPT'
+		set firewall.pppserver.device='ppp+'
+
+		delete firewall.pppserver_wan
+		set firewall.pppserver_wan=forwarding
+		set firewall.pppserver_wan.src='pppserver'
+		set firewall.pppserver_wan.dest='wan'
+
+		delete firewall.pppserver_lan
+		set firewall.pppserver_lan=forwarding
+		set firewall.pppserver_lan.src='pppserver'
+		set firewall.pppserver_lan.dest='lan'
+	EOF
+}
+
+del_ppp_firewall_if_unused() {
+	local pptp_enabled=$(uci -q get pptpd.@service[0].enabled)
+	[ "$pptp_enabled" = 1 ] && return 0
+
+	uci -q batch <<-EOF >/dev/null
+		delete firewall.pppserver
+		delete firewall.pppserver_wan
+		delete firewall.pppserver_lan
+	EOF
+}
+
+firewall_start() {
+	local l2tp_enabled=$(uci -q get ${CONFIG}.@service[0].l2tp_enable)
+
+	uci -q batch <<-EOF >/dev/null
+		delete firewall.allow_ipsec_ike
+		set firewall.allow_ipsec_ike=rule
+		set firewall.allow_ipsec_ike.name='Allow-IPSec-IKE'
+		set firewall.allow_ipsec_ike.src='wan'
+		set firewall.allow_ipsec_ike.proto='udp'
+		set firewall.allow_ipsec_ike.dest_port='500 4500'
+		set firewall.allow_ipsec_ike.target='ACCEPT'
+
+		delete firewall.allow_ipsec_esp
+		set firewall.allow_ipsec_esp=rule
+		set firewall.allow_ipsec_esp.name='Allow-IPSec-ESP'
+		set firewall.allow_ipsec_esp.src='wan'
+		set firewall.allow_ipsec_esp.proto='esp'
+		set firewall.allow_ipsec_esp.target='ACCEPT'
+
+		delete firewall.allow_ipsec_ah
+		set firewall.allow_ipsec_ah=rule
+		set firewall.allow_ipsec_ah.name='Allow-IPSec-AH'
+		set firewall.allow_ipsec_ah.src='wan'
+		set firewall.allow_ipsec_ah.proto='ah'
+		set firewall.allow_ipsec_ah.target='ACCEPT'
+	EOF
+
+	if [ "$l2tp_enabled" = 1 ]; then
+		uci -q batch <<-EOF >/dev/null
+			delete firewall.allow_l2tp
+			set firewall.allow_l2tp=rule
+			set firewall.allow_l2tp.name='Allow-L2TP'
+			set firewall.allow_l2tp.src='wan'
+			set firewall.allow_l2tp.proto='udp'
+			set firewall.allow_l2tp.dest_port='1701'
+			set firewall.allow_l2tp.target='ACCEPT'
+		EOF
+		gen_ppp_firewall
+	else
+		uci -q delete firewall.allow_l2tp
+		del_ppp_firewall_if_unused
+	fi
+
+	uci -q commit firewall
+	/etc/init.d/firewall reload >/dev/null 2>&1
+}
+
+firewall_stop() {
+	uci -q batch <<-EOF >/dev/null
+		delete firewall.allow_ipsec_ike
+		delete firewall.allow_ipsec_esp
+		delete firewall.allow_ipsec_ah
+		delete firewall.allow_l2tp
+	EOF
+	del_ppp_firewall_if_unused
+	uci -q commit firewall
+	/etc/init.d/firewall reload >/dev/null 2>&1
 }
 
 if [ -z "$(uci -q get network.ipsec_server)" ] || [ -z "$(uci -q get firewall.ipsecserver)" ]; then

@@ -9,8 +9,8 @@ LUCI_TITLE:=LuCI support for PPTP VPN Server
 LUCI_DEPENDS:=+pptpd +kmod-mppe +ppp +luci-compat
 LUCI_PKGARCH:=all
 PKG_NAME:=luci-app-pptp-server
-PKG_VERSION:=1.0
-PKG_RELEASE:=13
+PKG_VERSION:=1.0-15
+PKG_RELEASE:=14
 
 include $(TOPDIR)/feeds/luci/luci.mk
 

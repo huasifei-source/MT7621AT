@@ -1,0 +1,94 @@
+#!/bin/sh /etc/rc.common
+# Manage the OpenVPN server firewall/network entries according to the
+# myvpn enabled flag.  Previously syncAuxiliaryConfig() only created
+# these entries, so disabling the server left the WAN port and vpn zone
+# in the firewall configuration.
+
+START=99
+STOP=10
+EXTRA_COMMANDS="sync"
+EXTRA_HELP="	sync	Sync firewall/network state with the enabled flag"
+
+CONFIG=openvpn
+SECTION=myvpn
+
+firewall_start() {
+	local port=$(uci -q get ${CONFIG}.${SECTION}.port)
+	[ -n "$port" ] || port=1194
+
+	if [ -z "$(uci -q get network.vpn0)" ]; then
+		uci -q set network.vpn0=interface
+	fi
+	uci -q set network.vpn0.device='tun0'
+	uci -q set network.vpn0.proto='none'
+
+	uci -q batch <<-EOF >/dev/null
+		delete firewall.openvpn
+		set firewall.openvpn=rule
+		set firewall.openvpn.name='openvpn'
+		set firewall.openvpn.target='ACCEPT'
+		set firewall.openvpn.src='wan'
+		set firewall.openvpn.proto='tcp udp'
+		set firewall.openvpn.dest_port="$port"
+
+		delete firewall.vpn
+		set firewall.vpn=zone
+		set firewall.vpn.name='vpn'
+		set firewall.vpn.input='ACCEPT'
+		set firewall.vpn.forward='ACCEPT'
+		set firewall.vpn.output='ACCEPT'
+		set firewall.vpn.masq='1'
+		set firewall.vpn.network='vpn0'
+
+		delete firewall.vpntowan
+		set firewall.vpntowan=forwarding
+		set firewall.vpntowan.src='vpn'
+		set firewall.vpntowan.dest='wan'
+
+		delete firewall.vpntolan
+		set firewall.vpntolan=forwarding
+		set firewall.vpntolan.src='vpn'
+		set firewall.vpntolan.dest='lan'
+
+		delete firewall.lantovpn
+		set firewall.lantovpn=forwarding
+		set firewall.lantovpn.src='lan'
+		set firewall.lantovpn.dest='vpn'
+	EOF
+
+	uci -q commit network
+	uci -q commit firewall
+	/etc/init.d/firewall reload >/dev/null 2>&1
+}
+
+firewall_stop() {
+	uci -q batch <<-EOF >/dev/null
+		delete firewall.openvpn
+		delete firewall.vpn
+		delete firewall.vpntowan
+		delete firewall.vpntolan
+		delete firewall.lantovpn
+		delete network.vpn0
+	EOF
+
+	uci -q commit network
+	uci -q commit firewall
+	/etc/init.d/firewall reload >/dev/null 2>&1
+}
+
+sync() {
+	local enabled=$(uci -q get ${CONFIG}.${SECTION}.enabled)
+	if [ "$enabled" = 1 ]; then
+		firewall_start
+	else
+		firewall_stop
+	fi
+}
+
+start() {
+	sync
+}
+
+stop() {
+	firewall_stop
+}

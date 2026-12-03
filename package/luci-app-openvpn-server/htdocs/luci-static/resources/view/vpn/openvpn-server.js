@@ -491,6 +491,10 @@ return view.extend({
 			if (enabled)
 				tasks.push(callServiceSignal('openvpn', 'myvpn', 1));
 
+			/* Add/remove firewall.openvpn, the vpn zone and network.vpn0
+			 * according to the enabled flag after the UCI commit. */
+			tasks.push(fs.exec('/etc/init.d/luci-app-openvpn-server', [ 'sync' ]));
+
 			return Promise.all(tasks);
 		});
 	},
