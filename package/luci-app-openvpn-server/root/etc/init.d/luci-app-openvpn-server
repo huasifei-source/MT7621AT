@@ -59,9 +59,11 @@ firewall_start() {
 	uci -q commit network
 	uci -q commit firewall
 	/etc/init.d/firewall reload >/dev/null 2>&1
+	ifup vpn0 >/dev/null 2>&1
 }
 
 firewall_stop() {
+	ifdown vpn0 >/dev/null 2>&1
 	uci -q batch <<-EOF >/dev/null
 		delete firewall.openvpn
 		delete firewall.vpn

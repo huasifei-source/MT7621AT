@@ -16,6 +16,7 @@ gen_ppp_firewall() {
 		set firewall.pppserver.input='ACCEPT'
 		set firewall.pppserver.forward='ACCEPT'
 		set firewall.pppserver.output='ACCEPT'
+		set firewall.pppserver.masq='1'
 		set firewall.pppserver.device='ppp+'
 
 		delete firewall.pppserver_wan
@@ -44,6 +45,7 @@ del_ppp_firewall_if_unused() {
 
 firewall_start() {
 	uci -q batch <<-EOF >/dev/null
+		delete firewall.pptpd
 		delete firewall.pptp
 		set firewall.pptp=rule
 		set firewall.pptp.name='pptp'
@@ -67,6 +69,7 @@ firewall_start() {
 
 firewall_stop() {
 	uci -q batch <<-EOF >/dev/null
+		delete firewall.pptpd
 		delete firewall.pptp
 		delete firewall.gre
 	EOF

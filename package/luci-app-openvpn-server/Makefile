@@ -10,7 +10,7 @@ LUCI_DEPENDS:=+luci-base +openvpn-openssl +openvpn-easy-rsa +kmod-tun
 PKG_LICENSE:=Apache-2.0
 
 PKG_NAME:=luci-app-openvpn-server
-PKG_VERSION:=3.0.1-1
+PKG_VERSION:=3.0.1-2
 PKG_RELEASE:=4
 
 include $(TOPDIR)/feeds/luci/luci.mk

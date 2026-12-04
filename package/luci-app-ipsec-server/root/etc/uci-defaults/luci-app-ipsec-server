@@ -2,10 +2,6 @@
 
 uci -q batch <<-EOF >/dev/null
 	delete firewall.luci_app_ipsec_server
-	set firewall.luci_app_ipsec_server=include
-	set firewall.luci_app_ipsec_server.type=script
-	set firewall.luci_app_ipsec_server.path=/var/etc/ipsecvpn.include
-	set firewall.luci_app_ipsec_server.reload=1
 	commit firewall
 EOF
 
@@ -22,19 +18,12 @@ uci -q batch <<-EOF >/dev/null
 	commit firewall
 EOF
 
-# Forwardings for the Xauth ipsec0 interface.  WAN allow rules are
-# added/removed by /etc/init.d/luci-app-ipsec-server on start/stop.
+# The ipsecserver zone and its forwardings are created/removed by
+# /etc/init.d/luci-app-ipsec-server together with the WAN allow rules.
 uci -q batch <<-EOF >/dev/null
+	delete firewall.ipsecserver
 	delete firewall.ipsecserver_wan
-	set firewall.ipsecserver_wan=forwarding
-	set firewall.ipsecserver_wan.src='ipsecserver'
-	set firewall.ipsecserver_wan.dest='wan'
-
 	delete firewall.ipsecserver_lan
-	set firewall.ipsecserver_lan=forwarding
-	set firewall.ipsecserver_lan.src='ipsecserver'
-	set firewall.ipsecserver_lan.dest='lan'
-
 	commit firewall
 EOF
 

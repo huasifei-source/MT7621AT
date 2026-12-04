@@ -14,7 +14,7 @@ LUCI_DEPENDS:=+kmod-tun +luci-lib-jsonc +luci-compat \
 LUCI_PKGARCH:=all
 
 PKG_NAME:=luci-app-ipsec-server
-PKG_VERSION:=20211223-4
+PKG_VERSION:=20211223-5
 PKG_RELEASE:=3
 
 include $(TOPDIR)/feeds/luci/luci.mk
